@@ -1,0 +1,19 @@
+{
+    "broker": "p07da41d.ala.us-east-1.emqxsl.com",
+    "port": 8883,
+    "ca_file": "ca.pem",
+    "day": "Wednesday",
+    "controller":
+    {
+        "username": "wbowgi0568",
+        "password": "0568"
+    },
+    "targets": ["wbwogi0568", "akara4314"],
+    "default_filters": 
+    [
+        "SENG3030/Wednesday/wbowgi0568/sensors/#",
+        "SENG3030/Wednesday/wbowgi0568/mic/#",
+        "SENG3030/Wednesday/akara4314/sensors/#",
+        "SENG3030/Wednesday/akara4314/mic/#"
+    ]
+}
