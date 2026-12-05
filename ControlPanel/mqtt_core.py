@@ -26,3 +26,37 @@ class ControlPanelCore:
         self.connected = False
         self.topics = {}
         self.device_subs = {t: set() for t in self.targets}
+
+    # Connect (non-blocking) and start the network thread
+    def connect(self):
+        if self.client is not None:
+            return
+    
+        client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2,
+                                client_id="seng3030-panel-" + str(os.getpid()))
+        client.username_pw_set(self.controller,
+                                self.config["controller"]["password"])
+        client.tls_set(ca_certs=self.ca_path,
+                                tls_version=ssl.PROTOCOL_TLS_CLIENT)
+    
+        client.on_connect = self._on_connect
+        client.on_disconnect = self._on_disconnect
+        client.on_message = self._on_message
+    
+        self.client = client
+        client.connect(self.broker, self.port, keepalive=60)
+        client.loop_start()
+        self._log("Connecting to {}:{} as {} ...".format(
+                                self.broker, self.port, self.controller))
+
+    # Stop the network thread and disconnect cleanly
+    def disconnect(self):
+        if self.client is None:
+            return
+        try:
+            self.client.loop_stop()
+            self.client.disconnect()
+        except Exception as exc:  # pragma: no cover
+            self._log("disconnect error: {}".format(exc))
+        self.client = None
+        self.connected = False
