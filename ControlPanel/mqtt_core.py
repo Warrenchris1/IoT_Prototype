@@ -109,3 +109,34 @@ class ControlPanelCore:
     def _validate_filter(topic_filter):
         return isinstance(topic_filter, str) and \
             (topic_filter == DAY_TOPIC or topic_filter.startswith(DAY_TOPIC + "/"))
+    
+    
+    # List of topic, count, preview, age_s sorted by most recent.
+    def snapshot_topics(self, filter_text=""):
+        now = time.time()
+        with self.lock:
+            rows = []
+            for topic, info in self.topics.items():
+                if filter_text and filter_text.lower() not in topic.lower():
+                    continue
+                rows.append((topic, info["count"], info["preview"],
+                             int(now - info["t"])))
+        rows.sort(key=lambda r: -r[3])   # sort by time ascending
+        rows.sort(key=lambda r: r[3])
+        return rows
+
+    # dict: target -> sorted list of filters.
+    def snapshot_devices(self):
+        with self.lock:
+            return {t: sorted(self.device_subs.get(t, set()))
+                    for t in self.device_subs}
+
+    # Pop every pending event (list of strings) for the GUI/log
+    def drain_events(self):
+        out = []
+        while True:
+            try:
+                out.append(self.events.get_nowait())
+            except queue.Empty:
+                break
+        return out
