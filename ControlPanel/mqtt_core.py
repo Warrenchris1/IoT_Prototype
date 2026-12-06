@@ -3,6 +3,8 @@ import os, json, queue, threading
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+DAY_TOPIC = "SENG3030"
+
 class ControlPanelCore:
 
     def __init__(self, config_path=None):
@@ -60,3 +62,50 @@ class ControlPanelCore:
             self._log("disconnect error: {}".format(exc))
         self.client = None
         self.connected = False
+
+    # SENG3030/<day>/<controller>/<target>/<cmd>
+    def command_topic(self, target, cmd):
+        return "{}/{}/{}/{}/{}".format(DAY_TOPIC, self.day, self.controller,
+                                        target, cmd)
+
+    # Tell a device to subscribe to a filter.
+    def send_subscribe(self, target, topic_filter):
+        if not self._validate_filter(topic_filter):
+            self._log("Rejected (not under SENG3030/): {}".format(topic_filter))
+            return False
+        topic = self.command_topic(target, "subscribe")
+        if self.client is None or not self.client.is_connected():
+            self._log("Not connected - command not sent")
+            return False
+        self.client.publish(topic, topic_filter, qos=0)
+        with self.lock:
+            self.device_subs.setdefault(target, set()).add(topic_filter)
+        self._log("-> {} [{}]".format(topic, topic_filter))
+        return True
+
+    # Tell a device to unsubscribe from a filter.
+    def send_unsubscribe(self, target, topic_filter):
+        topic = self.command_topic(target, "unsubscribe")
+        if self.client is None or not self.client.is_connected():
+            self._log("Not connected - command not sent")
+            return False
+        self.client.publish(topic, topic_filter, qos=0)
+        with self.lock:
+            self.device_subs.setdefault(target, set()).discard(topic_filter)
+        self._log("-> {} [{}]".format(topic, topic_filter))
+        return True
+
+    # Unsubscribe a device from every filter we know about.
+    def send_unsubscribe_all(self, target):
+        with self.lock:
+            filters = sorted(self.device_subs.get(target, set()))
+        if not filters:
+            self._log("{} has no known subscriptions".format(target))
+            return
+        for f in filters:
+            self.send_unsubscribe(target, f)
+
+    @staticmethod
+    def _validate_filter(topic_filter):
+        return isinstance(topic_filter, str) and \
+            (topic_filter == DAY_TOPIC or topic_filter.startswith(DAY_TOPIC + "/"))
