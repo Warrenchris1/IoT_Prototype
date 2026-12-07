@@ -1,5 +1,5 @@
 import paho.mqtt.client as mqtt
-import os, json, queue, threading
+import os, json, queue, threading, time
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -168,3 +168,46 @@ class ControlPanelCore:
     def _on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties):
         self.connected = False
         self._log("Disconnected from the MQTT broker (rc={})".format(reason_code))
+
+    def _on_message(self, client, userdata, message):
+        topic = message.topic
+        payload = message.payload
+
+        # Track device subscription state.
+        prefix = "{}/{}/".format(DAY_TOPIC, self.day)
+        if topic.startswith(prefix):
+            rest = topic[len(prefix):]
+            parts = rest.split("/")
+            if len(parts) == 3 and parts[2] in ("subscribe", "unsubscribe"):
+                publisher, target, cmd = parts
+                if target not in self.device_subs:
+                    self.device_subs[target] = set()
+                try:
+                    f = payload.decode("utf-8")
+                except UnicodeDecodeError:
+                    f = ""
+                if f:
+                    if cmd == "subscribe":
+                        self.device_subs[target].add(f)
+                    else:
+                        self.device_subs[target].discard(f)
+                    self.events.put(("state", (target, cmd, f)))
+
+        # Aggregate the topic list.
+        is_binary = topic.endswith("/mic/bytes")
+        if is_binary:
+            preview = "<binary audio, {} bytes>".format(len(payload))
+        else:
+            try:
+                text = payload.decode("utf-8", errors="replace")
+            except Exception:
+                text = "<undecodable>"
+            preview = text if len(text) <= 48 else text[:47] + "..."
+        with self.lock:
+            info = self.topics.setdefault(topic, {"count": 0, "preview": "", "t": 0.0,
+                                                  "binary": False})
+            info["count"] += 1
+            info["preview"] = preview
+            info["t"] = time.time()
+            info["binary"] = is_binary
+        self.events.put(("topic", (topic, preview)))
