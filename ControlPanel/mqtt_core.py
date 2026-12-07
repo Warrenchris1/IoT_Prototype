@@ -140,3 +140,31 @@ class ControlPanelCore:
             except queue.Empty:
                 break
         return out
+
+
+    def _log(self, message):
+        self.events.put(("log", "{} {}".format(
+            time.strftime("%H:%M:%S"), message)))
+
+    def _on_connect(self, client, userdata, flags, reason_code, properties):
+        if reason_code != 0:
+            self.connected = False
+            self._log("Broker rejected the connection (rc={})".format(reason_code))
+            return
+        self.connected = True
+        self._log("Connected to the MQTT broker")
+
+        # Aggregate everything on SENG3030.
+        client.subscribe(DAY_TOPIC + "/#", qos=0)
+
+        # Track every device's subscriptions by listening to the commands.
+        client.subscribe("{}/{}/+/+/subscribe".format(DAY_TOPIC, self.day), qos=0)
+        client.subscribe("{}/{}/+/+/unsubscribe".format(DAY_TOPIC, self.day), qos=0)
+
+        # Presence announcement below our own base topic
+        hello = "{}/{}/{}/hello".format(DAY_TOPIC, self.day, self.controller)
+        client.publish(hello, "SENG3030 Control Panel online")
+
+    def _on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties):
+        self.connected = False
+        self._log("Disconnected from the MQTT broker (rc={})".format(reason_code))
