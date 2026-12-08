@@ -1,6 +1,6 @@
 import os
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, messagebox
 
 from mqtt_core import ControlPanelCore
 
@@ -76,3 +76,94 @@ class ControlPanelApp:
 
         right = ttk.Frame(main)
         right.pack(side=tk.RIGHT, fill=tk.BOTH, expand=False)
+
+        # Command Builder
+        cmds = ttk.LabelFrame(right, text="Command builder")
+        cmds.pack(fill=tk.X)
+
+        ttk.Label(cmds, text="Target device(s):").pack(anchor=tk.W, **pad)
+        self.target_vars = {}
+        tgt_row = ttk.Frame(cmds)
+        tgt_row.pack(anchor=tk.W, padx=6)
+        for target in self.core.targets:
+            var = tk.BooleanVar(value=True)
+            self.target_vars[target] = var
+            ttk.Checkbutton(tgt_row, text=target, variable=var).pack(side=tk.LEFT, padx=(0, 10))
+
+        ttk.Label(cmds, text="Topic filter (payload):").pack(anchor=tk.W, **pad)
+        self.filter_combo = ttk.Combobox(cmds, values=self.core.default_filters,
+                                         width=52)
+        self.filter_combo.set(self.core.default_filters[0] if self.core.default_filters else "")
+        self.filter_combo.pack(fill=tk.X, padx=6)
+
+        btn_row = ttk.Frame(cmds)
+        btn_row.pack(fill=tk.X, **pad)
+        ttk.Button(btn_row, text="Subscribe", command=self._cmd_subscribe).pack(
+            side=tk.LEFT, padx=(0, 6))
+        ttk.Button(btn_row, text="Unsubscribe", command=self._cmd_unsubscribe).pack(
+            side=tk.LEFT, padx=(0, 6))
+        ttk.Button(btn_row, text="Unsubscribe all", command=self._cmd_unsub_all).pack(
+            side=tk.LEFT)
+        ttk.Label(cmds, text="Tip: double-click a topic on the left to load it here.",
+                  foreground="#666").pack(anchor=tk.W, **pad)
+
+        # Device subscriptions
+        devs = ttk.LabelFrame(right, text="Device subscriptions (live)")
+        devs.pack(fill=tk.BOTH, expand=True, pady=(6, 0))
+        self.devs_text = tk.Text(devs, width=56, height=14, state=tk.DISABLED,
+                                 font=("TkFixedFont", 9), wrap=tk.NONE)
+        self.devs_text.pack(fill=tk.BOTH, expand=True, **pad)
+
+        # Log
+        logf = ttk.LabelFrame(self.root, text="Log")
+        logf.pack(fill=tk.BOTH, expand=False, **pad)
+        self.log_text = tk.Text(logf, height=7, state=tk.DISABLED,
+                                font=("TkFixedFont", 9))
+        self.log_text.pack(fill=tk.BOTH, expand=True, **pad)
+
+    def _connect(self):
+        try:
+            self.core.connect()
+        except Exception as exc:
+            messagebox.showerror("Connect failed", str(exc))
+            return
+        self.btn_connect.configure(state=tk.DISABLED)
+        self.btn_disconnect.configure(state=tk.NORMAL)
+        self._append_log("Connecting...")
+
+    # Actions
+    def _on_close(self):
+        self.core.disconnect()
+        self.root.destroy()
+
+    def _cmd_subscribe(self):
+        f = self.filter_combo.get().strip()
+        if not f:
+            messagebox.showwarning("No filter", "Enter a topic filter first.")
+            return
+        for target, var in self.target_vars.items():
+            if var.get():
+                self.core.send_subscribe(target, f)
+
+    def _cmd_unsubscribe(self):
+        f = self.filter_combo.get().strip()
+        if not f:
+            messagebox.showwarning("No filter", "Enter a topic filter first.")
+            return
+        for target, var in self.target_vars.items():
+            if var.get():
+                self.core.send_unsubscribe(target, f)
+
+    def _cmd_unsub_all(self):
+        for target, var in self.target_vars.items():
+            if var.get():
+                self.core.send_unsubscribe_all(target)
+
+    def _on_topic_double_click(self, _event):
+        sel = self.topics_tree.selection()
+        if sel:
+            topic = self.topics_tree.item(sel[0], "values")[0]
+            self.filter_combo.set(topic)   
+
+    # Refresh   
+    
