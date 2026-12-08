@@ -1,3 +1,52 @@
+/*============================================================================
+  SENG3030 - Project Prototype - Device Firmware
+
+  TEAM
+    Asim Kara                - akara4314
+    Warren Christopher Bwogi - wbwogi0568
+
+  WHAT THIS PROGRAM DOES
+    This firmware turns an M5Stick-C into a fully networked IoT node for our project prototype. The same firmware runs on BOTH team devices; only the
+    credentials differ.
+
+      * DATA COLLECTION - every sensor (ENV II SHT30 + QMP6988, IMU, battery) is read and published to the course MQTT broker on a one-second interval.
+        The microphone is NOT included (it is handled manually, below). A single click of the power button toggles all data sending on and off; the
+        screen background is GREEN while sending and BLUE while not sending.
+
+      * MICROPHONE - the built-in microphone is recorded continuously into a ring buffer that always holds the most recent audio clip. Pressing the
+        front button (button A, the one with the "M5" on it) publishes the latest clip: first a text message on <user>/mic/meta in the format
+        "numbytes: nnnn", then the raw clip bytes on <user>/mic/bytes.
+        The clip is binary (it contains 0x00 bytes), so it is streamed with beginPublish()/write()/endPublish() instead of a C-string publish.
+
+      * CONTROL PANEL SUPPORT - the device starts with NO data subscriptions.
+        It subscribes to exactly four control topics:
+            SENG3030/Wednesday/<me>/<teammate>/subscribe|unsubscribe
+            SENG3030/Wednesday/<teammate>/<me>/subscribe|unsubscribe
+        A message on a .../subscribe topic carries a topic filter (for example SENG3030/Wednesday/wbwogi0568/mic/#); the device subscribes to it.
+        A message on .../unsubscribe removes it. Nothing is hardcoded: the device displays and plays whatever it is told to subscribe to.
+        Commands are accepted only from ourselves and our teammate
+
+      * DEVICE GUI - a pleasant, high-contrast GUI drawn with the built-in TrueType fonts. When a new message arrives on a subscribed topic the
+        device automatically switches to show that topic; further messages on the same topic update it automatically. Shaking the device releases
+        the display (with a confirmation beep) so the next received message takes over.
+
+      * SPEAKER PLAYBACK - shaking the device beeps to show it is ready for a new message. Any message received on a .../mic/bytes topic is played
+        through the built-in speaker (a 2-deep queue absorbs bursts).
+
+   TOPICS USED (all below SENG3030/Wednesday/<user>/)
+      sensors/sht30/temperature, sensors/sht30/humidity
+      sensors/qmp/temperature, sensors/qmp/pressure, sensors/qmp/altitude
+      sensors/imu/accel, sensors/imu/gyro, sensors/battery
+      mic/meta            payload "numbytes: nnnn"
+      mic/bytes           payload = raw unsigned 8-bit PCM, 44100 Hz, mono
+      hello               presence announcement on connect
+      <ctrl>/<me>/subscribe|unsubscribe   control channel (received)
+
+  TIMING
+    No delay() calls anywhere (except microsecond-scale waits around the I2S peripheral switches). A millis()-based scheduler runs the 1 Hz sensor
+    task; WiFi/MQTT reconnect logic is a non-blocking state machine.
+============================================================================*/
+
 #define MQTT_MAX_PACKET_SIZE 26000
 
 #include <M5Unified.h>
