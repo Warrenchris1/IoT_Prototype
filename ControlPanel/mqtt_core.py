@@ -39,7 +39,7 @@
 #============================================================================
 
 import paho.mqtt.client as mqtt
-import os, json, queue, threading, time
+import os, json, queue, threading, time, ssl
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -66,7 +66,7 @@ class ControlPanelCore:
         self.ca_path = ca_file if os.path.isabs(ca_file) else os.path.join(BASE_DIR, ca_file)
         self.controller = self.config["controller"]["username"]
         self.targets = list(self.config["targets"])
-        self.default_filters - list(self.config.get("default_filters", []))
+        self.default_filters = list(self.config.get("default_filters", []))
 
         # Network client & cross-thread synchronization
         self.client = None
